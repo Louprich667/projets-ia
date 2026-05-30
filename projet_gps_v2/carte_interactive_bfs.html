@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Visualisation A* (A-Etoile) - Temara</title>
+    <!-- On charge Leaflet (La carte) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; display: flex; height: 100vh; background-color: #1e1e1e; color: white; }
+        #carte { flex: 2; height: 100%; }
+        #panneau { flex: 1; padding: 20px; overflow-y: auto; background-color: #2d2d2d; border-left: 2px solid #555; }
+        button { padding: 15px; font-size: 18px; width: 100%; background-color: #3498db; color: white; border: none; cursor: pointer; border-radius: 5px; margin-bottom: 20px; }
+        button:hover { background-color: #2980b9; }
+        .box { background-color: #3d3d3d; padding: 15px; border-radius: 5px; margin-bottom: 15px; }
+        h2, h3 { margin-top: 0; }
+        .legende span { display: inline-block; width: 15px; height: 15px; border-radius: 50%; margin-right: 10px; }
+        .color-visite { background-color: #9b59b6; }
+        .color-file { background-color: #e67e22; }
+        .color-actuel { background-color: #f1c40f; box-shadow: 0 0 10px #f1c40f; }
+        .color-chemin { background-color: #2ecc71; }
+        #etat_file { font-family: monospace; color: #e67e22; }
+    </style>
+</head>
+<body>
+
+    <div id="carte"></div>
+    
+    <div id="panneau">
+        <h2>Algorithme : A* (A-Etoile)</h2>
+        <p><strong>Départ :</strong> Gare de Témara</p>
+        <p><strong>Arrivée :</strong> Plage de Harhoura</p>
+        
+        <button id="btn-etape" onclick="etapeSuivante()">▶️ Démarrer l'animation (Étape par étape)</button>
+        
+        <div class="box">
+            <h3>Statut Actuel (Itération <span id="txt-iteration">0</span>)</h3>
+            <p><strong>Nœud regardé :</strong> <span id="txt-actuel">-</span></p>
+            <p><strong>Distance explorée :</strong> <span id="txt-distance" style="color: #2ecc71;">0</span> km</p>
+            <p><strong>Dans la file d'attente (FIFO) :</strong></p>
+            <div id="etat_file">[]</div>
+            <p><em>(Le premier de cette liste sera le prochain exploré)</em></p>
+        </div>
+
+        <div class="box legende">
+            <h3>Légende</h3>
+            <p><span class="color-actuel"></span> Nœud en cours d'exploration</p>
+            <p><span class="color-file"></span> Dans la file d'attente</p>
+            <p><span class="color-visite"></span> Déjà visité (On n'y retourne plus)</p>
+            <p><span class="color-chemin"></span> Chemin final trouvé</p>
+        </div>
+    </div>
+
+    <script>
+        // Données Python injectées en Javascript
+        const noeuds = [{"id": "gare_temara", "nom": "Gare de T\u00e9mara", "lat": 33.9268, "lon": -6.9065}, {"id": "mosquee_sounna", "nom": "Mosqu\u00e9e As-Sounna", "lat": 33.9285, "lon": -6.908}, {"id": "place_centrale", "nom": "Place Centrale T\u00e9mara", "lat": 33.9292, "lon": -6.911}, {"id": "avenue_hassan2", "nom": "Avenue Hassan II", "lat": 33.9275, "lon": -6.9135}, {"id": "marche_central", "nom": "March\u00e9 Central", "lat": 33.93, "lon": -6.9095}, {"id": "poste_temara", "nom": "Poste de T\u00e9mara", "lat": 33.931, "lon": -6.912}, {"id": "souk_massira", "nom": "Souk Massira II", "lat": 33.922, "lon": -6.918}, {"id": "massira1_entree", "nom": "Entr\u00e9e Massira I", "lat": 33.9245, "lon": -6.9155}, {"id": "massira2_centre", "nom": "Centre Massira II", "lat": 33.921, "lon": -6.92}, {"id": "massira3_rond_point", "nom": "Rond-point Massira III", "lat": 33.919, "lon": -6.923}, {"id": "lycee_massira", "nom": "Lyc\u00e9e Massira", "lat": 33.92, "lon": -6.916}, {"id": "pharmacie_massira", "nom": "Pharmacie Massira", "lat": 33.923, "lon": -6.917}, {"id": "entree_harhoura", "nom": "Entr\u00e9e Harhoura", "lat": 33.938, "lon": -6.936}, {"id": "plage_harhoura", "nom": "Plage de Harhoura", "lat": 33.9415, "lon": -6.936}, {"id": "centre_harhoura", "nom": "Centre Harhoura", "lat": 33.94, "lon": -6.939}, {"id": "grotte_harhoura", "nom": "Grotte des Contrebandiers", "lat": 33.944, "lon": -6.932}, {"id": "cafe_harhoura", "nom": "Caf\u00e9 Plage Harhoura", "lat": 33.9428, "lon": -6.934}, {"id": "guich_entree", "nom": "Entr\u00e9e Guich Loudaya", "lat": 33.935, "lon": -6.905}, {"id": "guich_mosquee", "nom": "Mosqu\u00e9e Guich Loudaya", "lat": 33.937, "lon": -6.903}, {"id": "guich_ecole", "nom": "\u00c9cole Guich Loudaya", "lat": 33.9365, "lon": -6.907}, {"id": "hay_salam_entree", "nom": "Entr\u00e9e Hay Salam", "lat": 33.918, "lon": -6.908}, {"id": "hay_salam_mosquee", "nom": "Mosqu\u00e9e Hay Salam", "lat": 33.9165, "lon": -6.91}, {"id": "wifak_centre", "nom": "Centre Wifak", "lat": 33.915, "lon": -6.913}, {"id": "wifak_parc", "nom": "Parc Wifak", "lat": 33.914, "lon": -6.911}, {"id": "menzeh_entree", "nom": "Entr\u00e9e El Menzeh", "lat": 33.932, "lon": -6.92}, {"id": "menzeh_mosquee", "nom": "Mosqu\u00e9e El Menzeh", "lat": 33.9335, "lon": -6.922}, {"id": "menzeh_ecole", "nom": "\u00c9cole El Menzeh", "lat": 33.934, "lon": -6.919}, {"id": "ain_atiq_entree", "nom": "Entr\u00e9e Ain Atiq", "lat": 33.91, "lon": -6.925}, {"id": "ain_atiq_centre", "nom": "Centre Ain Atiq", "lat": 33.908, "lon": -6.928}, {"id": "ain_atiq_marche", "nom": "March\u00e9 Ain Atiq", "lat": 33.909, "lon": -6.93}, {"id": "hopital_temara", "nom": "H\u00f4pital de T\u00e9mara", "lat": 33.926, "lon": -6.902}, {"id": "stade_municipal", "nom": "Stade Municipal", "lat": 33.924, "lon": -6.904}, {"id": "plage_temara", "nom": "Plage de T\u00e9mara", "lat": 33.936, "lon": -6.928}, {"id": "foret_temara", "nom": "For\u00eat de T\u00e9mara", "lat": 33.913, "lon": -6.932}, {"id": "rond_point_centre", "nom": "Rond-point Central", "lat": 33.929, "lon": -6.915}, {"id": "boulevard_moulay_ali", "nom": "Boulevard Moulay", "lat": 33.9255, "lon": -6.917}, {"id": "route_nationale", "nom": "Route Nationale (N1)", "lat": 33.923, "lon": -6.905}, {"id": "pont_oued", "nom": "Pont de l'Oued", "lat": 33.9315, "lon": -6.917}, {"id": "carrefour_harhoura", "nom": "Carrefour Harhoura", "lat": 33.934, "lon": -6.925}, {"id": "zone_industrielle", "nom": "Zone Industrielle", "lat": 33.917, "lon": -6.9}, {"id": "cimetiere_temara", "nom": "Cimeti\u00e8re", "lat": 33.92, "lon": -6.908}, {"id": "jardin_public", "nom": "Jardin Public", "lat": 33.928, "lon": -6.91}, {"id": "complexe_sportif", "nom": "Complexe Sportif", "lat": 33.922, "lon": -6.91}];
+        const aretes = [{"a": "gare_temara", "b": "mosquee_sounna"}, {"a": "gare_temara", "b": "hopital_temara"}, {"a": "gare_temara", "b": "route_nationale"}, {"a": "mosquee_sounna", "b": "place_centrale"}, {"a": "mosquee_sounna", "b": "jardin_public"}, {"a": "place_centrale", "b": "marche_central"}, {"a": "place_centrale", "b": "avenue_hassan2"}, {"a": "place_centrale", "b": "rond_point_centre"}, {"a": "avenue_hassan2", "b": "rond_point_centre"}, {"a": "avenue_hassan2", "b": "boulevard_moulay_ali"}, {"a": "marche_central", "b": "poste_temara"}, {"a": "marche_central", "b": "jardin_public"}, {"a": "poste_temara", "b": "pont_oued"}, {"a": "poste_temara", "b": "menzeh_entree"}, {"a": "poste_temara", "b": "menzeh_ecole"}, {"a": "souk_massira", "b": "boulevard_moulay_ali"}, {"a": "souk_massira", "b": "massira1_entree"}, {"a": "souk_massira", "b": "pharmacie_massira"}, {"a": "souk_massira", "b": "massira2_centre"}, {"a": "massira1_entree", "b": "rond_point_centre"}, {"a": "massira1_entree", "b": "boulevard_moulay_ali"}, {"a": "massira1_entree", "b": "pharmacie_massira"}, {"a": "massira2_centre", "b": "massira3_rond_point"}, {"a": "massira2_centre", "b": "lycee_massira"}, {"a": "massira3_rond_point", "b": "ain_atiq_entree"}, {"a": "massira3_rond_point", "b": "foret_temara"}, {"a": "lycee_massira", "b": "pharmacie_massira"}, {"a": "lycee_massira", "b": "complexe_sportif"}, {"a": "lycee_massira", "b": "cimetiere_temara"}, {"a": "pharmacie_massira", "b": "boulevard_moulay_ali"}, {"a": "entree_harhoura", "b": "carrefour_harhoura"}, {"a": "entree_harhoura", "b": "plage_temara"}, {"a": "entree_harhoura", "b": "centre_harhoura"}, {"a": "plage_harhoura", "b": "centre_harhoura"}, {"a": "plage_harhoura", "b": "grotte_harhoura"}, {"a": "plage_harhoura", "b": "cafe_harhoura"}, {"a": "centre_harhoura", "b": "cafe_harhoura"}, {"a": "grotte_harhoura", "b": "cafe_harhoura"}, {"a": "guich_entree", "b": "menzeh_ecole"}, {"a": "guich_entree", "b": "guich_mosquee"}, {"a": "guich_entree", "b": "guich_ecole"}, {"a": "guich_mosquee", "b": "guich_ecole"}, {"a": "hay_salam_entree", "b": "hay_salam_mosquee"}, {"a": "hay_salam_entree", "b": "complexe_sportif"}, {"a": "hay_salam_entree", "b": "cimetiere_temara"}, {"a": "hay_salam_entree", "b": "route_nationale"}, {"a": "hay_salam_mosquee", "b": "wifak_centre"}, {"a": "hay_salam_mosquee", "b": "wifak_parc"}, {"a": "wifak_centre", "b": "ain_atiq_entree"}, {"a": "wifak_centre", "b": "wifak_parc"}, {"a": "wifak_parc", "b": "zone_industrielle"}, {"a": "menzeh_entree", "b": "pont_oued"}, {"a": "menzeh_entree", "b": "menzeh_mosquee"}, {"a": "menzeh_entree", "b": "menzeh_ecole"}, {"a": "menzeh_mosquee", "b": "carrefour_harhoura"}, {"a": "ain_atiq_entree", "b": "ain_atiq_centre"}, {"a": "ain_atiq_centre", "b": "ain_atiq_marche"}, {"a": "ain_atiq_centre", "b": "foret_temara"}, {"a": "ain_atiq_marche", "b": "foret_temara"}, {"a": "hopital_temara", "b": "stade_municipal"}, {"a": "hopital_temara", "b": "route_nationale"}, {"a": "stade_municipal", "b": "route_nationale"}, {"a": "stade_municipal", "b": "complexe_sportif"}, {"a": "plage_temara", "b": "carrefour_harhoura"}, {"a": "rond_point_centre", "b": "jardin_public"}, {"a": "rond_point_centre", "b": "pont_oued"}, {"a": "route_nationale", "b": "zone_industrielle"}, {"a": "pont_oued", "b": "carrefour_harhoura"}, {"a": "zone_industrielle", "b": "cimetiere_temara"}];
+        const historique = [{"iteration": 1, "action": "exploration", "noeud": "gare_temara", "file_attente": [], "visites": [], "distance_parcourue": 0}, {"iteration": 2, "action": "exploration", "noeud": "mosquee_sounna", "file_attente": ["route_nationale", "hopital_temara"], "visites": ["gare_temara"], "distance_parcourue": 0.234}, {"iteration": 3, "action": "exploration", "noeud": "place_centrale", "file_attente": ["jardin_public", "hopital_temara", "route_nationale"], "visites": ["mosquee_sounna", "gare_temara"], "distance_parcourue": 0.522}, {"iteration": 4, "action": "exploration", "noeud": "jardin_public", "file_attente": ["rond_point_centre", "avenue_hassan2", "route_nationale", "hopital_temara", "marche_central"], "visites": ["mosquee_sounna", "place_centrale", "gare_temara"], "distance_parcourue": 0.427}, {"iteration": 5, "action": "exploration", "noeud": "rond_point_centre", "file_attente": ["marche_central", "avenue_hassan2", "route_nationale", "hopital_temara", "marche_central"], "visites": ["mosquee_sounna", "place_centrale", "gare_temara", "jardin_public"], "distance_parcourue": 0.892}, {"iteration": 6, "action": "exploration", "noeud": "pont_oued", "file_attente": ["marche_central", "avenue_hassan2", "route_nationale", "hopital_temara", "marche_central", "massira1_entree"], "visites": ["mosquee_sounna", "gare_temara", "rond_point_centre", "place_centrale", "jardin_public"], "distance_parcourue": 1.226}, {"iteration": 7, "action": "exploration", "noeud": "menzeh_entree", "file_attente": ["carrefour_harhoura", "marche_central", "route_nationale", "avenue_hassan2", "marche_central", "massira1_entree", "poste_temara", "hopital_temara"], "visites": ["mosquee_sounna", "pont_oued", "gare_temara", "rond_point_centre", "place_centrale", "jardin_public"], "distance_parcourue": 1.508}, {"iteration": 8, "action": "exploration", "noeud": "menzeh_mosquee", "file_attente": ["carrefour_harhoura", "marche_central", "route_nationale", "avenue_hassan2", "marche_central", "massira1_entree", "poste_temara", "hopital_temara", "menzeh_ecole"], "visites": ["mosquee_sounna", "pont_oued", "gare_temara", "rond_point_centre", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 1.757}, {"iteration": 9, "action": "exploration", "noeud": "carrefour_harhoura", "file_attente": ["marche_central", "avenue_hassan2", "route_nationale", "menzeh_ecole", "marche_central", "massira1_entree", "poste_temara", "hopital_temara"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "gare_temara", "rond_point_centre", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 2.015}, {"iteration": 10, "action": "exploration", "noeud": "plage_temara", "file_attente": ["marche_central", "avenue_hassan2", "route_nationale", "entree_harhoura", "marche_central", "massira1_entree", "poste_temara", "hopital_temara", "menzeh_ecole"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "gare_temara", "rond_point_centre", "carrefour_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 2.37}, {"iteration": 11, "action": "exploration", "noeud": "marche_central", "file_attente": ["avenue_hassan2", "marche_central", "route_nationale", "entree_harhoura", "menzeh_ecole", "massira1_entree", "poste_temara", "hopital_temara"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "plage_temara", "gare_temara", "rond_point_centre", "carrefour_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 0.654}, {"iteration": 12, "action": "exploration", "noeud": "poste_temara", "file_attente": ["avenue_hassan2", "marche_central", "route_nationale", "entree_harhoura", "menzeh_ecole", "massira1_entree", "poste_temara", "hopital_temara"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "plage_temara", "marche_central", "gare_temara", "rond_point_centre", "carrefour_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 0.91}, {"iteration": 13, "action": "exploration", "noeud": "menzeh_ecole", "file_attente": ["avenue_hassan2", "marche_central", "route_nationale", "entree_harhoura", "menzeh_ecole", "massira1_entree", "poste_temara", "hopital_temara"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "plage_temara", "marche_central", "gare_temara", "rond_point_centre", "poste_temara", "carrefour_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 1.637}, {"iteration": 14, "action": "exploration", "noeud": "avenue_hassan2", "file_attente": ["marche_central", "entree_harhoura", "route_nationale", "hopital_temara", "menzeh_ecole", "massira1_entree", "poste_temara", "guich_entree"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "menzeh_ecole", "plage_temara", "marche_central", "gare_temara", "rond_point_centre", "poste_temara", "carrefour_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 0.82}, {"iteration": 16, "action": "exploration", "noeud": "entree_harhoura", "file_attente": ["menzeh_ecole", "boulevard_moulay_ali", "route_nationale", "guich_entree", "hopital_temara", "massira1_entree", "poste_temara"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "menzeh_ecole", "avenue_hassan2", "plage_temara", "marche_central", "gare_temara", "rond_point_centre", "poste_temara", "carrefour_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 3.123}, {"iteration": 18, "action": "exploration", "noeud": "boulevard_moulay_ali", "file_attente": ["centre_harhoura", "hopital_temara", "route_nationale", "guich_entree", "poste_temara", "massira1_entree"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "menzeh_ecole", "avenue_hassan2", "plage_temara", "marche_central", "gare_temara", "rond_point_centre", "poste_temara", "carrefour_harhoura", "entree_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 1.212}, {"iteration": 19, "action": "exploration", "noeud": "centre_harhoura", "file_attente": ["route_nationale", "hopital_temara", "massira1_entree", "pharmacie_massira", "poste_temara", "massira1_entree", "souk_massira", "guich_entree"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "menzeh_ecole", "avenue_hassan2", "plage_temara", "marche_central", "boulevard_moulay_ali", "gare_temara", "rond_point_centre", "poste_temara", "carrefour_harhoura", "entree_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 3.478}, {"iteration": 20, "action": "exploration", "noeud": "plage_harhoura", "file_attente": ["route_nationale", "hopital_temara", "massira1_entree", "pharmacie_massira", "poste_temara", "massira1_entree", "souk_massira", "guich_entree", "cafe_harhoura"], "visites": ["mosquee_sounna", "pont_oued", "menzeh_mosquee", "menzeh_ecole", "avenue_hassan2", "plage_temara", "marche_central", "boulevard_moulay_ali", "gare_temara", "rond_point_centre", "poste_temara", "carrefour_harhoura", "entree_harhoura", "centre_harhoura", "place_centrale", "menzeh_entree", "jardin_public"], "distance_parcourue": 3.801}, {"iteration": 20, "action": "succes", "chemin_final": ["gare_temara", "mosquee_sounna", "place_centrale", "rond_point_centre", "pont_oued", "carrefour_harhoura", "entree_harhoura", "centre_harhoura", "plage_harhoura"], "distance_finale": 3.801}];
+        
+        // Initialisation de la Carte Leaflet centrée sur Temara
+        const map = L.map('carte').setView([33.927, -6.916], 14);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap contributors © CARTO'
+        }).addTo(map);
+
+        // Dessiner les routes (en gris clair)
+        const dictionnaireCoords = {};
+        noeuds.forEach(n => { dictionnaireCoords[n.id] = [n.lat, n.lon]; });
+        
+        aretes.forEach(route => {
+            L.polyline([dictionnaireCoords[route.a], dictionnaireCoords[route.b]], 
+                { color: '#555', weight: 2, opacity: 0.5 }).addTo(map);
+        });
+
+        // Ajouter les marqueurs (cercles) pour chaque noeud
+        const cercles = {};
+        noeuds.forEach(n => {
+            cercles[n.id] = L.circleMarker([n.lat, n.lon], {
+                radius: 6, fillColor: '#888', color: '#000', weight: 1, fillOpacity: 0.8
+            }).bindTooltip(n.nom).addTo(map);
+        });
+
+        // Fonction pour surligner le point de départ et d'arrivée
+        cercles["gare_temara"].setStyle({radius: 10, fillColor: 'blue', color: 'white'});
+        cercles["plage_harhoura"].setStyle({radius: 10, fillColor: 'red', color: 'white'});
+
+        // --- Logique d'animation pas-à-pas ---
+        let etapeActuelle = 0;
+
+        function etapeSuivante() {
+            if (etapeActuelle >= historique.length) {
+                alert("L'algorithme a terminé !");
+                return;
+            }
+
+            const donneesEtape = historique[etapeActuelle];
+            document.getElementById('btn-etape').innerText = "➡️ Étape Suivante";
+
+            if (donneesEtape.action === "exploration") {
+                document.getElementById('txt-iteration').innerText = donneesEtape.iteration;
+                
+                // Trouver le nom du noeud exploré
+                const nActuel = noeuds.find(n => n.id === donneesEtape.noeud);
+                document.getElementById('txt-actuel').innerText = nActuel ? nActuel.nom : donneesEtape.noeud;
+                document.getElementById('txt-distance').innerText = donneesEtape.distance_parcourue;
+                
+                // Mettre à jour l'affichage de la file
+                const nomsFile = donneesEtape.file_attente.map(id => {
+                    const m = noeuds.find(n => n.id === id); return m ? m.nom : id;
+                });
+                document.getElementById('etat_file').innerText = "[ " + nomsFile.join(" , ") + " ]";
+
+                // Mise à jour des couleurs sur la carte
+                // 1. Remettre ceux qui étaient en attente à gris (s'ils n'y sont plus)
+                // 2. Colorer les visités en violet
+                donneesEtape.visites.forEach(id => {
+                    if(id !== "gare_temara" && id !== "plage_harhoura") cercles[id].setStyle({fillColor: '#9b59b6'});
+                });
+                
+                // 3. Colorer la file d'attente en orange
+                donneesEtape.file_attente.forEach(id => {
+                    if(id !== "gare_temara" && id !== "plage_harhoura") cercles[id].setStyle({fillColor: '#e67e22'});
+                });
+                
+                // 4. Colorer le noeud actuel en jaune clignotant
+                if(donneesEtape.noeud !== "gare_temara" && donneesEtape.noeud !== "plage_harhoura") {
+                    cercles[donneesEtape.noeud].setStyle({fillColor: '#f1c40f', radius: 9});
+                    // Remettre sa taille normale dans 500ms
+                    setTimeout(() => cercles[donneesEtape.noeud].setStyle({radius: 6}), 500);
+                }
+
+            } else if (donneesEtape.action === "succes") {
+                document.getElementById('btn-etape').innerText = "✅ Terminé!";
+                document.getElementById('txt-actuel').innerText = "ARRIVÉE ATTEINTE";
+                document.getElementById('txt-distance').innerText = donneesEtape.distance_finale;
+                
+                // Dessiner le chemin final en VERT
+                const chemin = donneesEtape.chemin_final;
+                const cheminCoords = chemin.map(id => dictionnaireCoords[id]);
+                
+                L.polyline(cheminCoords, {color: '#2ecc71', weight: 6, opacity: 0.8}).addTo(map);
+                
+                // Colorer les ronds du chemin
+                chemin.forEach(id => {
+                    cercles[id].setStyle({fillColor: '#2ecc71'});
+                });
+                // Garder depart bleu et arrivée rouge
+                cercles["gare_temara"].setStyle({fillColor: 'blue'});
+                cercles["plage_harhoura"].setStyle({fillColor: 'red'});
+            }
+
+            etapeActuelle++;
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>⚽ Squad Builder - PPC</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family:'Outfit',sans-serif;
+    background:#0d0f1a;
+    color:white;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    background:#16213e;
+    padding:8px 20px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    border-bottom:2px solid #e1b12c;
+    flex-shrink:0;
+  }
+  header h1 { font-size:16px; font-weight:900; color:#e1b12c; }
+  .hd-stats { display:flex; gap:12px; }
+  .pill {
+    background:rgba(225,177,44,.1);
+    border:1px solid #e1b12c;
+    border-radius:20px;
+    padding:4px 14px;
+    font-size:13px;
+    font-weight:700;
+  }
+  .pill span { color:#e1b12c; }
+
+  /* ── MAIN ── */
+  .main { display:flex; flex:1; overflow:hidden; }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    width:230px;
+    background:#12162a;
+    border-right:2px solid #1e2a45;
+    display:flex;
+    flex-direction:column;
+    flex-shrink:0;
+  }
+  .sidebar-top {
+    padding:10px;
+    background:#16213e;
+    border-bottom:1px solid #1e2a45;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .sidebar-top label { font-size:11px; color:#aaa; text-transform:uppercase; letter-spacing:1px; }
+  .sidebar-top select, .sidebar-top input {
+    width:100%;
+    background:#0d0f1a;
+    color:white;
+    border:1px solid #e1b12c;
+    border-radius:5px;
+    padding:5px 8px;
+    font-family:'Outfit',sans-serif;
+    font-size:13px;
+  }
+  #joueurs-list { overflow-y:auto; flex:1; padding:6px; }
+
+  /* ── CARTE JOUEUR (sidebar) ── */
+  .jcard {
+    background:#1a2035;
+    border:1px solid #2a3555;
+    border-radius:8px;
+    padding:6px 10px;
+    margin-bottom:5px;
+    cursor:grab;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    user-select:none;
+    transition:all .15s;
+  }
+  .jcard:hover { border-color:#e1b12c; transform:translateX(2px); }
+  .jcard.used { opacity:.25; pointer-events:none; }
+  .jcard.dragging { opacity:.35; }
+  .jc-left .jc-nom { font-size:13px; font-weight:700; }
+  .jc-left .jc-sub { font-size:10px; color:#888; margin-top:1px; }
+  .jc-right { text-align:right; }
+  .jc-note { font-size:18px; font-weight:900; color:#e1b12c; line-height:1; }
+  .jc-val  { font-size:10px; color:#666; }
+
+  /* ── TERRAIN ── */
+  .pitch-wrap {
+    flex:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#0d0f1a;
+    padding:14px;
+  }
+  #pitch {
+    width:460px;
+    height:620px;
+    background:
+      linear-gradient(180deg, #1a5c2e 0%, #1e7035 50%, #1a5c2e 100%);
+    border:2px solid rgba(255,255,255,.35);
+    border-radius:8px;
+    position:relative;
+    box-shadow:0 0 40px rgba(0,0,0,.7);
+    flex-shrink:0;
+  }
+  /* Ligne médiane */
+  #pitch::before {
+    content:'';
+    position:absolute;
+    top:50%; left:8%; width:84%; height:1px;
+    background:rgba(255,255,255,.25);
+  }
+  /* Cercle central */
+  #pitch::after {
+    content:'';
+    position:absolute;
+    top:50%; left:50%;
+    transform:translate(-50%,-50%);
+    width:100px; height:100px;
+    border:1px solid rgba(255,255,255,.25);
+    border-radius:50%;
+  }
+
+  /* ── SLOT ── */
+  .slot {
+    position:absolute;
+    transform:translate(-50%,-50%);
+    width:70px; height:70px;
+    border:2px dashed rgba(255,255,255,.3);
+    border-radius:8px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    transition:all .15s;
+  }
+  .slot.drag-over {
+    border-color:#e1b12c;
+    background:rgba(225,177,44,.18);
+    transform:translate(-50%,-50%) scale(1.08);
+  }
+  .slot.occupied { border-style:solid; border-color:rgba(255,255,255,.4); }
+  .slot-lbl { font-size:10px; font-weight:700; color:rgba(255,255,255,.45); letter-spacing:1px; }
+
+  /* Carte mini sur le terrain */
+  .sc { display:flex; flex-direction:column; align-items:center; width:100%; }
+  .sc-note { font-size:18px; font-weight:900; color:#e1b12c; line-height:1; }
+  .sc-nom  { font-size:9px; font-weight:700; color:white; text-align:center; margin-top:2px; line-height:1.2; }
+  .sc-club { font-size:8px; color:#aaa; }
+  .sc-rm   { font-size:9px; color:#e84393; cursor:pointer; margin-top:2px; }
+  .sc-rm:hover { text-decoration:underline; }
+
+  /* ── FOOTER ── */
+  footer {
+    background:#12162a;
+    border-top:2px solid #1e2a45;
+    padding:7px 20px;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    flex-shrink:0;
+  }
+  #status { flex:1; font-size:13px; font-weight:600; }
+  .ok  { color:#4cd137; }
+  .err { color:#e84393; }
+  .inf { color:#888; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚽ Squad Builder — Programmation par Contraintes</h1>
+  <div class="hd-stats">
+    <div class="pill">Budget : <span id="budget-used">0</span> / <span id="budget-lbl">500</span> M€</div>
+    <div class="pill">Note : <span id="note-tot">0</span></div>
+    <div class="pill">Joueurs : <span id="nb-places">0</span> / <span id="nb-req">11</span></div>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-top">
+      <label>Dispositif</label>
+      <select id="sel-formation" onchange="changerFormation()">
+        <option>4-3-3</option>
+        <option>4-4-2</option>
+        <option>3-5-2</option>
+      </select>
+      <label>Budget Max (M€)</label>
+      <input type="number" id="inp-budget" value="500" min="0" max="2000" onchange="majBudget()">
+      <label>Benzema & Giroud</label>
+      <select id="sel-relation">
+        <option value="ennemis">Ennemis (1 max)</option>
+        <option value="amis">Amis (Les 2 ou 0)</option>
+      </select>
+      <button onclick="genererIA()" style="margin-top:8px; padding:8px; background:#e1b12c; color:#0d0f1a; font-weight:900; border:none; border-radius:5px; cursor:pointer; width:100%;">🤖 GÉNÉRER ÉQUIPE IA</button>
+    </div>
+    <div class="sidebar-top" style="border-bottom:none;">
+      <label>✅ Vérification des Contraintes</label>
+      <ul id="liste-contraintes" style="list-style:none; font-size:12px; padding:0; margin:5px 0;">
+        <li id="chk-budget">🔴 Budget (<= Max)</li>
+        <li id="chk-club">🔴 Max 2 joueurs/club</li>
+        <li id="chk-u23">🔴 Min 2 U23 (Jeunes)</li>
+        <li id="chk-nat">🔴 Min 4 Français</li>
+        <li id="chk-vest">🔴 Vestiaire (Benz/Giroud)</li>
+        <li id="chk-11">🔴 11 Joueurs posés</li>
+      </ul>
+    </div>
+    <div class="sidebar-top" style="border-top:1px solid #1e2a45;">
+      <label>💡 Idées de Contraintes Supplémentaires</label>
+      <ul style="list-style:disc; font-size:11px; padding-left:15px; margin:5px 0; color:#aaa;">
+        <li>Joueurs Incontournables (ex: obliger Messi)</li>
+        <li>Moyenne d'âge cible (ex: vétérans)</li>
+        <li>Budget minimum (Obligation de dépenser)</li>
+        <li>Bonus de collectif (Boost de note)</li>
+      </ul>
+    </div>
+    <div id="joueurs-list"></div>
+  </div>
+
+  <!-- TERRAIN -->
+  <div class="pitch-wrap">
+    <div id="pitch"></div>
+  </div>
+
+</div>
+
+<footer>
+  <div id="status" class="inf">Glissez un joueur sur son poste pour le placer.</div>
+</footer>
+
+<script>
+// ── ÉTAT ──
+let JOUEURS = [];
+let FORMATIONS = {};
+let BUDGET = 500;
+let terrain = {};       // cle_slot -> {nom, note, valeur, club, postes}
+let joueurEnDrag = null;
+
+// ── INIT ──
+async function init() {
+  const [rF, rJ] = await Promise.all([fetch('/formations'), fetch('/joueurs')]);
+  FORMATIONS = await rF.json();
+  JOUEURS    = await rJ.json();
+  dessinerJoueurs();
+  changerFormation();
+}
+
+// ── LISTE JOUEURS ──
+function dessinerJoueurs() {
+  const c = document.getElementById('joueurs-list');
+  c.innerHTML = '';
+  JOUEURS.forEach(j => {
+    const d = document.createElement('div');
+    d.className = 'jcard';
+    d.id = 'jcard-' + j.nom;
+    d.draggable = true;
+    d.innerHTML = `
+      <div class="jc-left">
+        <div class="jc-nom">${j.nom}</div>
+        <div class="jc-sub">${j.postes.join(' · ')} · ${j.club}</div>
+      </div>
+      <div class="jc-right">
+        <div class="jc-note">${j.note}</div>
+        <div class="jc-val">${j.valeur} M€</div>
+      </div>`;
+    d.addEventListener('dragstart', () => { joueurEnDrag = j; d.classList.add('dragging'); });
+    d.addEventListener('dragend',   () => d.classList.remove('dragging'));
+    c.appendChild(d);
+  });
+}
+
+// ── TERRAIN ──
+const POSITIONS = {
+  "4-3-3": [
+    {cle:"G_0",   lbl:"G",   top:"87%",left:"50%"},
+    {cle:"DD_0",  lbl:"DD",  top:"70%",left:"78%"},
+    {cle:"DC_0",  lbl:"DC",  top:"70%",left:"60%"},
+    {cle:"DC_1",  lbl:"DC",  top:"70%",left:"40%"},
+    {cle:"DG_0",  lbl:"DG",  top:"70%",left:"22%"},
+    {cle:"MC_0",  lbl:"MC",  top:"47%",left:"24%"},
+    {cle:"MC_1",  lbl:"MC",  top:"47%",left:"50%"},
+    {cle:"MC_2",  lbl:"MC",  top:"47%",left:"76%"},
+    {cle:"AG_0",  lbl:"AG",  top:"20%",left:"18%"},
+    {cle:"BU_0",  lbl:"BU",  top:"12%",left:"50%"},
+    {cle:"AD_0",  lbl:"AD",  top:"20%",left:"82%"},
+  ],
+  "4-4-2": [
+    {cle:"G_0",   lbl:"G",   top:"87%",left:"50%"},
+    {cle:"DD_0",  lbl:"DD",  top:"70%",left:"78%"},
+    {cle:"DC_0",  lbl:"DC",  top:"70%",left:"60%"},
+    {cle:"DC_1",  lbl:"DC",  top:"70%",left:"40%"},
+    {cle:"DG_0",  lbl:"DG",  top:"70%",left:"22%"},
+    {cle:"MC_0",  lbl:"MC",  top:"47%",left:"33%"},
+    {cle:"MC_1",  lbl:"MC",  top:"47%",left:"67%"},
+    {cle:"AG_0",  lbl:"AG",  top:"28%",left:"14%"},
+    {cle:"AD_0",  lbl:"AD",  top:"28%",left:"86%"},
+    {cle:"BU_0",  lbl:"BU",  top:"12%",left:"36%"},
+    {cle:"BU_1",  lbl:"BU",  top:"12%",left:"64%"},
+  ],
+  "3-5-2": [
+    {cle:"G_0",   lbl:"G",   top:"87%",left:"50%"},
+    {cle:"DC_0",  lbl:"DC",  top:"72%",left:"24%"},
+    {cle:"DC_1",  lbl:"DC",  top:"72%",left:"50%"},
+    {cle:"DC_2",  lbl:"DC",  top:"72%",left:"76%"},
+    {cle:"MDC_0", lbl:"MDC", top:"55%",left:"30%"},
+    {cle:"MDC_1", lbl:"MDC", top:"55%",left:"70%"},
+    {cle:"AG_0",  lbl:"AG",  top:"38%",left:"12%"},
+    {cle:"MOC_0", lbl:"MOC", top:"33%",left:"50%"},
+    {cle:"AD_0",  lbl:"AD",  top:"38%",left:"88%"},
+    {cle:"BU_0",  lbl:"BU",  top:"12%",left:"36%"},
+    {cle:"BU_1",  lbl:"BU",  top:"12%",left:"64%"},
+  ],
+};
+
+function changerFormation() {
+  terrain = {};
+  const f = document.getElementById('sel-formation').value;
+  const pitch = document.getElementById('pitch');
+  pitch.innerHTML = '';
+  const slots = POSITIONS[f] || [];
+  document.getElementById('nb-req').textContent = slots.length;
+  slots.forEach(sd => {
+    const s = document.createElement('div');
+    s.className = 'slot';
+    s.id = 'slot-' + sd.cle;
+    s.dataset.cle   = sd.cle;
+    s.dataset.poste = sd.cle.split('_')[0];
+    s.style.top  = sd.top;
+    s.style.left = sd.left;
+    s.innerHTML = `<div class="slot-lbl">${sd.lbl}</div>`;
+    s.addEventListener('dragover',  e => { e.preventDefault(); s.classList.add('drag-over'); });
+    s.addEventListener('dragleave', () => s.classList.remove('drag-over'));
+    s.addEventListener('drop',      e => { e.preventDefault(); s.classList.remove('drag-over'); deposer(s); });
+    pitch.appendChild(s);
+  });
+  refreshSidebar();
+  majStats();
+}
+
+// ── DÉPOSER UN JOUEUR ──
+function deposer(slot) {
+  const j = joueurEnDrag;
+  if (!j) return;
+  const poste = slot.dataset.poste;
+  const cle   = slot.dataset.cle;
+
+  // Contrainte A : Le joueur peut-il jouer à ce poste ?
+  if (!j.postes.includes(poste)) {
+    setStatus(`❌ ${j.nom} ne joue pas ${poste}. Ses postes : ${j.postes.join(', ')}`, 'err');
+    return;
+  }
+  // Contrainte B : Déjà sur le terrain ?
+  if (Object.values(terrain).find(t => t.nom === j.nom)) {
+    setStatus(`⚠️ ${j.nom} est déjà sur le terrain !`, 'err');
+    return;
+  }
+  // Contrainte C : Slot occupé ?
+  if (terrain[cle]) {
+    setStatus(`⚠️ Ce slot est déjà occupé par ${terrain[cle].nom}.`, 'err');
+    return;
+  }
+  // Contrainte D : Budget Fair-Play
+  const coutActuel = Object.values(terrain).reduce((s,t)=>s+t.valeur,0);
+  if (coutActuel + j.valeur > BUDGET) {
+    setStatus(`💰 Budget dépassé ! Reste ${BUDGET - coutActuel} M€, ${j.nom} vaut ${j.valeur} M€.`, 'err');
+    return;
+  }
+  // Contrainte E : Max 2 joueurs du même club
+  const nbClub = Object.values(terrain).filter(t => t.club === j.club).length;
+  if (nbClub >= 2) {
+    setStatus(`🏟️ Max 2 joueurs de ${j.club} ! Vous en avez déjà ${nbClub}.`, 'err');
+    return;
+  }
+
+  // ✅ Placement valide
+  terrain[cle] = { nom:j.nom, note:j.note, valeur:j.valeur, club:j.club, age:j.age, nat:j.nat };
+  slot.classList.add('occupied');
+  slot.innerHTML = `
+    <div class="sc">
+      <div class="sc-note">${j.note}</div>
+      <div class="sc-nom">${j.nom}</div>
+      <div class="sc-club">${j.club}</div>
+      <div class="sc-rm" onclick="retirer('${cle}')">✕</div>
+    </div>`;
+  refreshSidebar();
+  majStats();
+  const cout = Object.values(terrain).reduce((s,t)=>s+t.valeur,0);
+  setStatus(`✅ ${j.nom} placé en ${poste} — ${cout} M€ utilisés`, 'ok');
+}
+
+// ── RETIRER ──
+function retirer(cle) {
+  if (!terrain[cle]) return;
+  const nom = terrain[cle].nom;
+  delete terrain[cle];
+  const slot = document.getElementById('slot-' + cle);
+  slot.classList.remove('occupied');
+  slot.innerHTML = `<div class="slot-lbl">${cle.split('_')[0]}</div>`;
+  refreshSidebar();
+  majStats();
+  setStatus(`${nom} retiré du terrain.`, 'inf');
+}
+
+// ── UTILS ──
+function majBudget() {
+  BUDGET = parseInt(document.getElementById('inp-budget').value) || 500;
+  document.getElementById('budget-lbl').textContent = BUDGET;
+  majStats();
+}
+
+function majStats() {
+  const vals = Object.values(terrain);
+  const cout = vals.reduce((s,t)=>s+t.valeur,0);
+  document.getElementById('budget-used').textContent = cout;
+  document.getElementById('budget-lbl').textContent  = BUDGET;
+  document.getElementById('note-tot').textContent    = vals.reduce((s,t)=>s+t.note,0);
+  const places = vals.length;
+  document.getElementById('nb-places').textContent   = places;
+  
+  // Update Checklist
+  const cBudget = cout <= BUDGET;
+  const clubs = {}; vals.forEach(t => clubs[t.club] = (clubs[t.club]||0)+1);
+  const cClub = Object.values(clubs).every(c => c <= 2);
+  const cU23 = vals.filter(t => t.age <= 23).length >= 2;
+  const cNat = vals.filter(t => t.nat === 'FR').length >= 4;
+  
+  // Vestiaire check
+  const rel = document.getElementById('sel-relation').value;
+  const hasBenz = vals.some(t => t.nom === "Benzema");
+  const hasGiroud = vals.some(t => t.nom === "Giroud");
+  let cVest = true;
+  if (rel === "ennemis" && hasBenz && hasGiroud) cVest = false;
+  if (rel === "amis" && ((hasBenz && !hasGiroud) || (!hasBenz && hasGiroud))) cVest = false;
+
+  const setLi = (id, ok, txt) => {
+    const el = document.getElementById(id);
+    if (el) {
+       el.textContent = (ok ? "🟢 " : "🔴 ") + txt;
+       el.style.color = ok ? "#4cd137" : "#e84393";
+    }
+  };
+  
+  setLi("chk-budget", cBudget, "Budget (<= Max)");
+  setLi("chk-club", cClub, "Max 2 joueurs/club");
+  setLi("chk-u23", cU23, "Min 2 U23 (Jeunes)");
+  setLi("chk-nat", cNat, "Min 4 Français");
+  setLi("chk-vest", cVest, "Vestiaire (Benz/Giroud)");
+  
+  const req = parseInt(document.getElementById('nb-req').textContent) || 11;
+  setLi("chk-11", places === req, places + "/" + req + " Joueurs posés");
+}
+
+function refreshSidebar() {
+  const places = new Set(Object.values(terrain).map(t=>t.nom));
+  JOUEURS.forEach(j => {
+    const c = document.getElementById('jcard-' + j.nom);
+    if (c) c.classList.toggle('used', places.has(j.nom));
+  });
+}
+
+function setStatus(msg, cls) {
+  const el = document.getElementById('status');
+  el.className = cls;
+  el.textContent = msg;
+}
+
+async function genererIA() {
+  const f = document.getElementById('sel-formation').value;
+  const b = BUDGET;
+  const rel = document.getElementById('sel-relation').value;
+  
+  setStatus("🤖 L'IA réfléchit (OR-Tools)...", "inf");
+  
+  try {
+    const res = await fetch('/solve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ formation: f, budget: b, relation: rel })
+    });
+    
+    const data = await res.json();
+    if (data.succes) {
+      changerFormation(); // Vider le terrain
+      
+      // Placer l'équipe trouvée par l'IA
+      data.equipe.forEach(j => {
+        const slot = Array.from(document.querySelectorAll('.slot')).find(s => s.dataset.poste === j.poste && !s.classList.contains('occupied'));
+        if (slot) {
+          joueurEnDrag = {nom: j.nom, note: j.note, valeur: j.valeur, club: j.club, postes: [j.poste], age: j.age, nat: j.nationalite};
+          deposer(slot);
+        }
+      });
+      setStatus(`✅ Équipe Optimale Générée ! Note: ${data.note_totale} | Coût: ${data.cout_total} M€`, "ok");
+    } else {
+      setStatus(`❌ Erreur IA : ${data.erreur}`, "err");
+    }
+  } catch (e) {
+    setStatus(`❌ Erreur serveur`, "err");
+  }
+}
+
+init();
+</script>
+</body>
+</html>

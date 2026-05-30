@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Quoridor</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #f0f0f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px;
+    color: #333;
+  }
+  h1 { margin-bottom: 5px; }
+  #info { margin: 10px 0; font-size: 16px; }
+  canvas { border: 2px solid #333; background: #fff; margin: 10px 0; cursor: pointer; }
+  #controls { margin: 10px 0; }
+  button {
+    padding: 8px 16px; margin: 0 4px; border: 1px solid #999;
+    background: #e8e8e8; cursor: pointer; font-size: 14px;
+  }
+  button:hover { background: #ddd; }
+  button.active { background: #4a90d9; color: #fff; border-color: #4a90d9; }
+  #restart { background: #d9534f; color: #fff; border-color: #d9534f; }
+  #restart:hover { background: #c9302c; }
+  #legende { font-size: 13px; color: #666; margin-top: 5px; }
+</style>
+</head>
+<body>
+
+<h1>Quoridor</h1>
+<p id="info">Votre tour - cliquez une case pour vous deplacer</p>
+<canvas id="board" width="500" height="500"></canvas>
+<div id="controls">
+  <button class="active" onclick="setMode(0)">Deplacer</button>
+  <button onclick="setMode(1)">Mur H</button>
+  <button onclick="setMode(2)">Mur V</button>
+  <button id="restart" onclick="restart()">Restart</button>
+</div>
+<p id="legende">Bleu = vous (objectif: ligne du haut) | Rouge = IA (objectif: ligne du bas)</p>
+
+<script>
+/*
+  QUORIDOR - Jeu de strategie 2 joueurs
+  Plateau 9x9, chaque joueur a 10 murs.
+  IA avec algorithme Min-Max + elagage Alpha-Beta.
+*/
+
+// === CONSTANTES ===
+var TAILLE = 9; //neuf case de longeur neuf case de largeur don 81 cases sur le tableau de jeux
+var CELL = 48;                    // taille d'une case en pixels
+var GAP = 8;                      // espace entre les cases (pour les murs) largeur de 2 cases
+var STEP = CELL + GAP;            // pas total = case + espace
+var MARGE = 10;                   // marge autour du plateau
+var PROFONDEUR = 2;               // profondeur de recherche de l'IA
+var OBJECTIF = [0, 8];            // joueur 0 veut atteindre ligne 0, joueur 1 ligne 8
+var DIR = [[-1,0],[1,0],[0,-1],[0,1]];  // haut, bas, gauche, droite
+
+var canvas = document.getElementById('board');//regarde ligne 35
+var ctx = canvas.getContext('2d');//permettra plus tard a dessiner sur notre board 
+var info = document.getElementById('info');//regarde ligne 34
+
+// === ETAT DU JEU ===
+var jeu, mode, fini;
+
+function initJeu() {//plateau de depart , se lance des le debut ou quand on restat
+  jeu = {// INDEX JOEUR [0], index joueur 1
+    pos: [[8,4],[0,4]],       // position de chaque joueur (ligne, colonne)
+    mH: {},                    // murs horizontaux poses (objet cle -> true)
+    mV: {},                    // murs verticaux poses
+    mR: [10, 10],              // murs restants pour chaque joueur
+    tour: 0                    // 0 = humain, 1 = IA
+  };
+  mode = 0;
+  fini = false;
+}
+
+// === FONCTIONS DE BASE ===
+
+// Cle unique pour identifier une position de mur
+function cle(r, c) {//fonction qui prend ligne et colonne en parametre 
+  return r + ',' + c;//transforme le row et column en chaine de caractere obligatoire dans javascript pour pouvoir retourner true si il y a par exemple un mur a c coordonnés 
+}
+
+// Copie de l'etat du jeu (pour que l'IA puisse simuler des coups)
+function copier(j) {//j represente l'etat de la partie que l on veut cloner pour l ia
+  var copie = {};// objet vide 
+  copie.pos = [j.pos[0].slice(), j.pos[1].slice()];//slice sert normalement a decouper une liste mais utilisation detournée nouvelle liste gardee en memoire 
+  copie.mH = Object.assign({}, j.mH);//objet dictionnaire utilisation object assing et y met tout les murs horizontaux
+  copie.mV = Object.assign({}, j.mV);
+  copie.mR = j.mR.slice();//copie stock de mur restanr 
+  copie.tour = j.tour;//retourne 0 ou 1 ca permet a savoir a l ia comment reflechir quand elle pense profondeur 
+  return copie;
+}
+
+// === VERIFICATION DES MURS ===
+// Est-ce qu'un mur bloque le passage entre deux cases adjacentes ?
+// Un mur horizontal en (r,c) bloque le passage vertical (haut/bas)
+// entre lignes r et r+1, aux colonnes c et c+1.
+// Un mur vertical en (r,c) bloque le passage horizontal (gauche/droite)
+// entre colonnes c et c+1, aux lignes r et r+1.
+function bloque(mH, mV, r1, c1, r2, c2) {//r1 , c1 les coordonnes ou se trouve le pions actuellement  , c2 r2 ou les pions veulent aller 
+  if (r2 < r1) return mH[cle(r1-1,c1)] || mH[cle(r1-1,c1-1)] || false; //si r2 inferieur a r1 je monte et vis vers cela , mh //ligne se separation juste au dessus //On teste si un mur commence sur notre colonne actuelle (c1) OU s'il commence une colonne plus à gauche (c1-1) car un mur s'étend sur deux colonnes de large.
+  if (r2 > r1) return mH[cle(r1,c1)]   || mH[cle(r1,c1-1)]   || false; //On interroge mH sur la ligne de séparation située directement sous nos pieds (r1).// On teste si un mur commence sur notre colonne actuelle (c1) OU une colonne plus à gauche (c1-1).
+
+  if (c2 < c1) return mV[cle(r1,c1-1)] || mV[cle(r1-1,c1-1)] || false;//On interroge le dictionnaire des murs verticaux mV sur la colonne de séparation située juste à notre gauche (c1-1).// On teste si un mur commence sur notre ligne actuelle (r1) OU s'il commence une ligne au-dessus (r1-1) car un mur vertical s'étend sur deux lignes de hauteur.
+  if (c2 > c1) return mV[cle(r1,c1)]   || mV[cle(r1-1,c1)]   || false;
+  return false;// si false pas de bloquage 
+}
+
+// === BFS (Breadth-First Search) ===
+// Parcours en largeur : trouve la distance la plus courte
+// entre une position et la ligne objectif du joueur.
+// On utilise une file (FIFO) pour explorer les cases couche par couche.
+// Complexite : O(TAILLE * TAILLE) = O(81)
+function bfs(depart, joueur, mH, mV) {
+  var ligne_but = OBJECTIF[joueur];// recuperation de la ligne a atteindre si moi 0 si Ia 1 
+  var file = [[depart[0], depart[1], 0]]; //:fifo , depart0= ligne de depart et depart1 cologne  // [ligne, colonne, distance]
+  var visite = {};//listage de case deja visités
+  visite[cle(depart[0], depart[1])] = true;
+  var i = 0;//pointeur de lecture 
+
+  while (i < file.length) { //tant que encore des elements pas lus dans fifo
+    var r = file[i][0], c = file[i][1], d = file[i][2];//extraction des donnés de la case actuelle 
+    i++;//on passe a l'element suivant 
+    if (r === ligne_but) return d;    //si r egal a la ligne gagnante on renvoie le nombre de pas d pour y aller
+
+    for (var di = 0; di < 4; di++) {//verification en haut en bas a gauche a droite 
+      var nr = r + DIR[di][0], nc = c + DIR[di][1];
+      if (nr >= 0 && nr < TAILLE && nc >= 0 && nc < TAILLE) {//si on est pas sur le bord a gauche 
+        if (!visite[cle(nr,nc)] && !bloque(mH, mV, r, c, nr, nc)) {//verifiier si on a pas deja visiter cette case et si on ne traverse pas un lur grace a la fonction bloque 
+          visite[cle(nr,nc)] = true;//vers visité 
+          file.push([nr, nc, d + 1])//file fifo 
+        }
+      }
+    }
+  }
+  return -1;   // aucun chemin (ne devrait pas arriver si les regles sont respectees)
+}
+
+// Verifie qu'un joueur a encore un chemin vers son objectif
+function cheminExiste(pos, joueur, mH, mV) {
+  return bfs(pos, joueur, mH, mV) !== -1;//bfs vois si il y a possibilté d arrivé ,sinon renvoie -1 et ne permet pas la pose de mure
+}
+
+// === COUPS POSSIBLES ===
+
+// Liste des deplacements legaux pour le joueur actuel
+function deplacements(j) {
+  var r = j.pos[j.tour][0], c = j.pos[j.tour][1];//recuperation de lligne et de la colonne du joeur 
+  var autreR = j.pos[1-j.tour][0], autreC = j.pos[1-j.tour][1];// meme chose mais adversaire 
+  var mvts = [];//cases valides
+
+  for (var di = 0; di < 4; di++) {//touner la boucle sur les 4 directions 
+    var dr = DIR[di][0], dc = DIR[di][1];//DIR[0][0] ➔ -1Pour monter, le décalage est de -1 ligne et 0 colonne.
+    var nr = r+dr, nc = c+dc;
+    if (nr < 0 || nr >= TAILLE || nc < 0 || nc >= TAILLE) continue;
+    if (bloque(j.mH, j.mV, r, c, nr, nc)) continue;
+
+    if (nr !== autreR || nc !== autreC) {
+      // Case libre : deplacement normal
+      mvts.push([nr, nc]);
+    } else {
+      // Case occupee par l'adversaire : on essaie de sauter par-dessus
+      var sr = nr+dr, sc = nc+dc;
+      if (sr>=0 && sr<TAILLE && sc>=0 && sc<TAILLE && !bloque(j.mH,j.mV,nr,nc,sr,sc)) {
+        mvts.push([sr, sc]);   // saut direct
+      } else {
+        // Saut impossible : on peut aller sur les cotes
+        for (var di2 = 0; di2 < 4; di2++) {
+          var dr2 = DIR[di2][0], dc2 = DIR[di2][1];
+          if (dr2 === -dr && dc2 === -dc) continue;  // pas de retour en arriere
+          var lr = nr+dr2, lc = nc+dc2;
+          if (lr>=0 && lr<TAILLE && lc>=0 && lc<TAILLE && !(lr===r && lc===c)) {
+            if (!bloque(j.mH, j.mV, nr, nc, lr, lc)) {
+              mvts.push([lr, lc]);
+            }
+          }
+        }
+      }
+    }
+  }
+  return mvts;
+}
+
+// Murs posables proches des joueurs (pour l'IA : on ne teste que les murs utiles)
+function mursProches(j) {
+  if (j.mR[j.tour] === 0) return [];
+  var coups = [];
+  var vus = {};
+
+  for (var p = 0; p < 2; p++) {
+    var pr = j.pos[p][0], pc = j.pos[p][1];
+    var rMin = Math.max(0, pr-2), rMax = Math.min(7, pr+2);
+    var cMin = Math.max(0, pc-2), cMax = Math.min(7, pc+2);
+
+    for (var r = rMin; r <= rMax; r++) {
+      for (var c = cMin; c <= cMax; c++) {
+        var kk = cle(r,c);
+        // Mur horizontal
+        if (!vus['h'+kk] && !j.mH[kk] && !j.mH[cle(r,c-1)] && !j.mH[cle(r,c+1)] && !j.mV[kk]) {
+          var nh = Object.assign({}, j.mH);
+          nh[kk] = true;
+          if (cheminExiste(j.pos[0],0,nh,j.mV) && cheminExiste(j.pos[1],1,nh,j.mV)) {
+            coups.push(['mh',r,c]);
+          }
+          vus['h'+kk] = true;
+        }
+        // Mur vertical
+        if (!vus['v'+kk] && !j.mV[kk] && !j.mV[cle(r-1,c)] && !j.mV[cle(r+1,c)] && !j.mH[kk]) {
+          var nv = Object.assign({}, j.mV);
+          nv[kk] = true;
+          if (cheminExiste(j.pos[0],0,j.mH,nv) && cheminExiste(j.pos[1],1,j.mH,nv)) {
+            coups.push(['mv',r,c]);
+          }
+          vus['v'+kk] = true;
+        }
+      }
+    }
+  }
+  return coups;
+}
+
+// Tous les murs posables (pour le joueur humain, on scanne tout le plateau)
+function tousLesMurs(j) {
+  if (j.mR[j.tour] === 0) return [];
+  var coups = [];
+  for (var r = 0; r < 8; r++) {
+    for (var c = 0; c < 8; c++) {
+      var kk = cle(r,c);
+      if (!j.mH[kk] && !j.mH[cle(r,c-1)] && !j.mH[cle(r,c+1)] && !j.mV[kk]) {
+        var nh = Object.assign({}, j.mH); nh[kk] = true;
+        if (cheminExiste(j.pos[0],0,nh,j.mV) && cheminExiste(j.pos[1],1,nh,j.mV))
+          coups.push(['mh',r,c]);
+      }
+      if (!j.mV[kk] && !j.mV[cle(r-1,c)] && !j.mV[cle(r+1,c)] && !j.mH[kk]) {
+        var nv = Object.assign({}, j.mV); nv[kk] = true;
+        if (cheminExiste(j.pos[0],0,j.mH,nv) && cheminExiste(j.pos[1],1,j.mH,nv))
+          coups.push(['mv',r,c]);
+      }
+    }
+  }
+  return coups;
+}
+
+// === APPLIQUER UN COUP ===
+function jouerCoup(j, coup) {
+  var n = copier(j);
+  if (coup[0] === 'mh')      { n.mH[cle(coup[1],coup[2])] = true; n.mR[n.tour]--; }
+  else if (coup[0] === 'mv') { n.mV[cle(coup[1],coup[2])] = true; n.mR[n.tour]--; }
+  else                        { n.pos[n.tour] = [coup[1], coup[2]]; }
+  n.tour = 1 - n.tour;
+  return n;
+}
+
+// === HEURISTIQUE ===
+// Evalue la position du point de vue du joueur 0 (qui maximise).
+// On calcule la distance de chaque joueur vers son but avec le BFS.
+// Un score positif = avantage joueur 0, negatif = avantage joueur 1.
+function evaluer(j) {//j l'état du jeux complet a l instant donné 
+  var d0 = bfs(j.pos[0], 0, j.mH, j.mV);
+  var d1 = bfs(j.pos[1], 1, j.mH, j.mV);
+  if (d0 === -1) return -500;
+  if (d1 === -1) return 500;
+  return d1 - d0;
+}
+
+// === ALGORITHME MIN-MAX AVEC ELAGAGE ALPHA-BETA ===
+//
+// Principe du Min-Max :
+//   - On simule tous les coups possibles a l'avance (arbre de jeu)
+//   - Le joueur 0 MAXIMISE le score (il veut le meilleur pour lui)
+//   - Le joueur 1 MINIMISE le score (il veut le pire pour le joueur 0)
+//
+// Elagage Alpha-Beta :
+//   - alpha = meilleur score garanti pour le maximisant
+//   - beta  = meilleur score garanti pour le minimisant
+//   - Si beta <= alpha, on arrete d'explorer (cette branche ne sera jamais choisie)
+//   - Ca accelere enormement la recherche sans changer le resultat
+//
+function minimax(j, prof, alpha, beta, maximisant) {
+  // Conditions d'arret
+  if (j.pos[0][0] === OBJECTIF[0]) return 500 + prof;    // joueur 0 a gagne
+  if (j.pos[1][0] === OBJECTIF[1]) return -500 - prof;   // joueur 1 a gagne
+  if (prof === 0) return evaluer(j);                       // profondeur atteinte
+
+  // Generer les coups : deplacements + murs proches
+  var coups = [];
+  var mvts = deplacements(j);
+  for (var i = 0; i < mvts.length; i++) coups.push(['dep', mvts[i][0], mvts[i][1]]);
+  var murs = mursProches(j);
+  for (var i = 0; i < murs.length; i++) coups.push(murs[i]);
+  if (coups.length === 0) return evaluer(j);
+
+  var best, val;
+  if (maximisant) {
+    best = -Infinity;
+    for (var i = 0; i < coups.length; i++) {
+      val = minimax(jouerCoup(j, coups[i]), prof-1, alpha, beta, false);
+      if (val > best) best = val;
+      if (best > alpha) alpha = best;
+      if (beta <= alpha) break;     // coupure beta
+    }
+  } else {
+    best = Infinity;
+    for (var i = 0; i < coups.length; i++) {
+      val = minimax(jouerCoup(j, coups[i]), prof-1, alpha, beta, true);
+      if (val < best) best = val;
+      if (best < beta) beta = best;
+      if (beta <= alpha) break;     // coupure alpha
+    }
+  }
+  return best;
+}
+
+// L'IA choisit son meilleur coup
+function coupIA(j) {
+  var coups = [];
+  var mvts = deplacements(j);
+  for (var i = 0; i < mvts.length; i++) coups.push(['dep', mvts[i][0], mvts[i][1]]);
+  var murs = mursProches(j);
+  for (var i = 0; i < murs.length; i++) coups.push(murs[i]);
+
+  coups.sort(function() { return Math.random() - 0.5; });
+
+  var meilleur = null;
+  var meilleureVal = Infinity;    // joueur 1 minimise
+
+  for (var i = 0; i < coups.length; i++) {
+    var v = minimax(jouerCoup(j, coups[i]), PROFONDEUR-1, -Infinity, Infinity, true);
+    if (v < meilleureVal) {
+      meilleureVal = v;
+      meilleur = coups[i];
+    }
+  }
+  return meilleur;
+}
+
+// === AFFICHAGE ===
+function dessiner() {
+  ctx.clearRect(0, 0, 500, 500);
+
+  var mvts = (!fini && jeu.tour === 0 && mode === 0) ? deplacements(jeu) : [];
+  var mursH_aff = (!fini && jeu.tour === 0 && mode === 1) ? tousLesMurs(jeu).filter(function(m){return m[0]==='mh';}) : [];
+  var mursV_aff = (!fini && jeu.tour === 0 && mode === 2) ? tousLesMurs(jeu).filter(function(m){return m[0]==='mv';}) : [];
+
+  // Dessiner les cases
+  for (var r = 0; r < TAILLE; r++) {
+    for (var c = 0; c < TAILLE; c++) {
+      var x = MARGE + c * STEP;
+      var y = MARGE + r * STEP;
+      var estMvt = false;
+      for (var m = 0; m < mvts.length; m++) {
+        if (mvts[m][0] === r && mvts[m][1] === c) { estMvt = true; break; }
+      }
+      ctx.fillStyle = estMvt ? '#cce5ff' : '#f9f9f9';
+      ctx.fillRect(x, y, CELL, CELL);
+      ctx.strokeStyle = '#999';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, CELL, CELL);
+      if (estMvt) {
+        ctx.strokeStyle = '#4a90d9';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, CELL, CELL);
+      }
+    }
+  }
+
+  // Murs poses (orange fonce)
+  var kk, parts;
+  for (kk in jeu.mH) {
+    parts = kk.split(',');
+    dessinerMurH(parseInt(parts[0]), parseInt(parts[1]), '#cc6600');
+  }
+  for (kk in jeu.mV) {
+    parts = kk.split(',');
+    dessinerMurV(parseInt(parts[0]), parseInt(parts[1]), '#cc6600');
+  }
+
+  // Murs posables (surbrillance legere)
+  for (var i = 0; i < mursH_aff.length; i++) dessinerMurH(mursH_aff[i][1], mursH_aff[i][2], 'rgba(74,144,217,0.3)');
+  for (var i = 0; i < mursV_aff.length; i++) dessinerMurV(mursV_aff[i][1], mursV_aff[i][2], 'rgba(74,144,217,0.3)');
+
+  // Pions
+  dessinerPion(jeu.pos[0], '#4a90d9', '1');   // bleu = joueur humain
+  dessinerPion(jeu.pos[1], '#d9534f', '2');   // rouge = IA
+}
+
+function dessinerMurH(r, c, couleur) {
+  var x = MARGE + c * STEP;
+  var y = MARGE + (r+1) * STEP - GAP;
+  ctx.fillStyle = couleur;
+  ctx.fillRect(x, y, 2*CELL + GAP, GAP);
+}
+
+function dessinerMurV(r, c, couleur) {
+  var x = MARGE + (c+1) * STEP - GAP;
+  var y = MARGE + r * STEP;
+  ctx.fillStyle = couleur;
+  ctx.fillRect(x, y, GAP, 2*CELL + GAP);
+}
+
+function dessinerPion(pos, couleur, texte) {
+  var x = MARGE + pos[1] * STEP + CELL/2;
+  var y = MARGE + pos[0] * STEP + CELL/2;
+  ctx.beginPath();
+  ctx.arc(x, y, CELL/2 - 4, 0, Math.PI * 2);
+  ctx.fillStyle = couleur;
+  ctx.fill();
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 16px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(texte, x, y);
+}
+
+// === INTERACTION ===
+function setMode(m) {
+  mode = m;
+  var btns = document.querySelectorAll('#controls button');
+  for (var i = 0; i < btns.length; i++) {
+    if (i < 3) btns[i].className = (i === m) ? 'active' : '';
+  }
+  majInfo();
+  dessiner();
+}
+
+function majInfo() {
+  if (fini) return;
+  var msgs = ['cliquez une case pour vous deplacer', 'cliquez un emplacement de mur H', 'cliquez un emplacement de mur V'];
+  info.textContent = 'Votre tour (murs: ' + jeu.mR[0] + ') - ' + msgs[mode];
+}
+
+function restart() {
+  initJeu();
+  majInfo();
+  dessiner();
+}
+
+canvas.addEventListener('click', function(e) {
+  if (fini || jeu.tour !== 0) return;
+  var rect = canvas.getBoundingClientRect();
+  var mx = e.clientX - rect.left;
+  var my = e.clientY - rect.top;
+
+  if (mode === 0) {
+    var mvts = deplacements(jeu);
+    for (var i = 0; i < mvts.length; i++) {
+      var cx = MARGE + mvts[i][1] * STEP;
+      var cy = MARGE + mvts[i][0] * STEP;
+      if (mx >= cx && mx <= cx+CELL && my >= cy && my <= cy+CELL) {
+        jeu = jouerCoup(jeu, ['dep', mvts[i][0], mvts[i][1]]);
+        apresJoueur();
+        return;
+      }
+    }
+  } else {
+    var murs = (mode === 1) ? tousLesMurs(jeu).filter(function(m){return m[0]==='mh';})
+                             : tousLesMurs(jeu).filter(function(m){return m[0]==='mv';});
+    for (var i = 0; i < murs.length; i++) {
+      var type = murs[i][0], r = murs[i][1], c = murs[i][2];
+      var x, y, w, h;
+      if (type === 'mh') { x=MARGE+c*STEP; y=MARGE+(r+1)*STEP-GAP; w=2*CELL+GAP; h=GAP; }
+      else { x=MARGE+(c+1)*STEP-GAP; y=MARGE+r*STEP; w=GAP; h=2*CELL+GAP; }
+      if (mx >= x-5 && mx <= x+w+5 && my >= y-5 && my <= y+h+5) {
+        jeu = jouerCoup(jeu, murs[i]);
+        apresJoueur();
+        return;
+      }
+    }
+  }
+});
+
+function apresJoueur() {
+  if (jeu.pos[0][0] === OBJECTIF[0]) {
+    fini = true;
+    info.textContent = 'Vous avez gagne !';
+    dessiner();
+    return;
+  }
+  info.textContent = "L'IA reflechit...";
+  dessiner();
+  setTimeout(function() {
+    var coup = coupIA(jeu);
+    if (coup) jeu = jouerCoup(jeu, coup);
+    if (jeu.pos[1][0] === OBJECTIF[1]) {
+      fini = true;
+      info.textContent = "L'IA a gagne.";
+    } else {
+      majInfo();
+    }
+    dessiner();
+  }, 30);
+}
+
+// === DEMARRAGE ===
+initJeu();
+majInfo();
+dessiner();
+</script>
+</body>
+</html>
